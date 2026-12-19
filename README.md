@@ -4,7 +4,7 @@ Walk a drafted group across a map edge. The camera follows the group over the te
 
 ![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
 
-*Forest to desert across a map border. In-game footage at 1.9× speed.*
+*Forest to desert across a map border.*
 
 ## Play
 
