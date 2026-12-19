@@ -2,9 +2,16 @@
 
 Walk a drafted group across a map edge or through a corner. The camera follows the group, preserving zoom, selection and the group's destination. Each map still owns its pawns, jobs and simulation.
 
+[![Two colonists cross a corner beside a river, each at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true)
+
+[Diagonal crossing at 60 fps](Media/diagonal.mp4?raw=true) · [Original recording with the group waiting at the border](Media/diagonal-original.mp4?raw=true)
+
+<details>
+<summary>Forest to desert across a single edge</summary>
+
 ![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
 
-*Forest to desert across a map border.*
+</details>
 
 ## Project status
 
@@ -18,15 +25,15 @@ I made Open Borders for fun and **don’t plan to maintain it**. Feel free to fo
 2. Enable [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) before Core, then enable Open Borders after Core and the expansions. Restart RimWorld. Walk The World is not required.
 3. On a surface home map, select and draft one or more colonists. They need free hands for travel. With the game running, a selected colonist in view within 20 cells of the edge starts loading nearby wilderness.
 4. Right-click **beyond the map edge** to travel. You can also do this before the preview appears. For a diagonal move, click beyond both edges. The group crosses one edge, walks through a side map and crosses the second edge. The order waits until the whole route can be checked. Keep the group selected while the map loads. A normal right-click inside the map keeps its usual meaning. Use one unqueued order for the group.
-5. The camera starts following when the route is ready. The group walks to adjacent exit cells, waits for everyone, crosses and walks on to the destination. Zoom while following, or use the camera movement keys or middle mouse button to take control while the group keeps walking. Following ends on arrival.
-6. Right-click back across the same edge to return. Undrafting or redirecting a traveler before the crossing cancels the group transfer. Local movement orders can continue.
+5. The camera starts following when the route is ready. Each colonist crosses as soon as they reach their exit. The camera follows the center of the group, even when the colonists are on different maps. Once the last colonist crosses, the destination becomes active and the travelers are selected together. Zoom while following, or use the camera movement keys or middle mouse button to take control while the group keeps walking. Following ends on arrival.
+6. Right-click back across the same edge to return. Once the walk starts, undrafting or redirecting a colonist cancels that colonist’s crossing. The others keep walking.
 
 If a crossing is blocked, try another part of the border. Impassable tiles, unvisited landmarks, settlements belonging to other factions and quest sites use normal world travel. Travel from those sites, pocket maps and orbit is outside the scope of this mod.
 
 ## Continuity and limits
 
 - Within 20 cells of two edges, the mod previews up to three neighbors. It loads the two side maps first, then looks for a passable world tile that borders both in the direction of the corner. If there is no suitable fourth tile, you can still use the available edges.
-- A diagonal order tries both routes around the corner if necessary. Everyone must be able to use the same route. A new obstacle can stop the group on the side map.
+- A diagonal order tries both routes around the corner if necessary. Everyone must be able to use the same route. If an exit becomes blocked, the affected colonist stops on the near side.
 - Away from corners, the first approach selects a neighbor by bearing. Within four cells of a road exit or river, a nearby world link of that type takes priority. The visible strip and its reverse use the same cell offset.
 - The game builds new 100 × 100 wilderness maps one at a time over several frames each. Each batch targets 4 ms on the game thread. Individual generation steps, room rebuilding and other mods' terrain or plant generators can take longer. Saving, changing maps or removing a map finishes any pending build immediately. At wide zoom, parts of a longer map edge can extend beyond the preview.
 - At each edge, colonists transfer directly between maps, keeping their fire-at-will settings. This skips caravan creation and world pathfinding.
