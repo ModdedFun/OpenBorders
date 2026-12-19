@@ -36,9 +36,9 @@ internal sealed class WildernessBuild
     private static readonly AccessTools.FieldRef<Dictionary<string, object>> Data =
         AccessTools.StaticFieldRefAccess<Dictionary<string, object>>(AccessTools.Field(typeof(MapGenerator), "data"));
 
-    internal WildernessBuild(Map source, PlanetTile tile, IntVec3 size, Border border)
+    internal WildernessBuild(PlanetTile tile, IntVec3 size, Routes[] sides)
     {
-        Parent = Wilderness.Create(source, tile, size, border);
+        Parent = Wilderness.Create(tile, size, sides);
         seed = Gen.HashCombineInt(Find.World.info.Seed, tile.GetHashCode());
         random = (uint)seed;
         Map = new Map
@@ -100,10 +100,9 @@ internal sealed class WildernessBuild
 
     internal void Publish()
     {
-        var source = Parent.source;
-        Parent.source = null;
-        Parent.secondSource = null;
-        Parent.routes = null;
+        var source = Parent.sides[0].source;
+        Parent.sides = null;
+        Parent.river = null;
         foreach (var thing in Map.listerThings.AllThings)
             Find.TickManager.RegisterAllTickabilityFor(thing);
         Weather.MatchInitialWeather(source, Map);
@@ -123,8 +122,11 @@ internal sealed class WildernessBuild
         foreach (var value in data.Values)
             if (value is IDisposable resource) resource.Dispose();
         data.Clear();
-        if (Parent.incoming != null)
-            foreach (var patch in Parent.incoming.terrainPatchMakers) patch.Cleanup();
+        foreach (var biome in Parent.edgeBiomes)
+        {
+            if (biome == Map.Biome) continue;
+            foreach (var patch in biome.terrainPatchMakers) patch.Cleanup();
+        }
     }
 
     [HarmonyPatch]
@@ -157,11 +159,11 @@ internal sealed class WildernessBuild
             AccessTools.Method(typeof(Map), nameof(Map.MapUpdate))
         ];
 
-        static bool Prefix(Map __instance) => __instance.Parent is not Wilderness { source: not null };
+        static bool Prefix(Map __instance) => __instance.Parent is not Wilderness { sides: not null };
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(TickManager), nameof(TickManager.RegisterAllTickabilityFor))]
-    static bool AllowRegistration(Thing t) => t.Map?.Parent is not Wilderness { source: not null };
+    static bool AllowRegistration(Thing t) => t.Map?.Parent is not Wilderness { sides: not null };
 
     [HarmonyPrefix, HarmonyPatch(typeof(TickManager), nameof(TickManager.DeRegisterAllTickabilityFor))]
     static bool AllowDeregistration(Thing t) => AllowRegistration(t);

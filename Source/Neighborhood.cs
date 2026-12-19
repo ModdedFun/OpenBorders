@@ -180,13 +180,15 @@ internal sealed class Neighborhood
         loading = index;
         placement = border;
         var source = maps[index == Diagonal ? EastWest : 0];
-        Build = new WildernessBuild(source.map, tile, size, border.RelativeTo(source.border));
+        var first = new Routes(source.map, border.RelativeTo(source.border));
+        Routes[] sides;
         if (index == Diagonal)
         {
             var second = maps[NorthSouth];
-            Build.Parent.secondSource = second.map;
-            Build.Parent.secondEntrance = border.RelativeTo(second.border);
+            sides = [first, new Routes(second.map, border.RelativeTo(second.border))];
         }
+        else sides = [first];
+        Build = new WildernessBuild(tile, size, sides);
     }
 
     private static PlanetTile FindAdjacentTile(Map map, IntVec3 point, (int x, int z) side,

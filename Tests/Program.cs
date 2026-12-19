@@ -81,4 +81,30 @@ foreach (int mouth in new[] { 10, 50, 90 })
         Check(float.IsFinite(downstream.Offset(d)) && downstream.Offset(d) == upstream.Offset(d), "upstream bank mismatch");
 }
 Check(new RiverCourse(100, 30, 0, 0, 1, 0, 6).Slope == 0, "missing source flow");
-Console.WriteLine($"Passed {cases} crossings, {corners} corners, angle wrap, group spacing and 45 river courses.");
+int bends = 0;
+foreach (float across in new[] { 0.5f, 4f, 32.5f, 98.5f })
+foreach (float forward in new[] { 0.5f, 11f, 39.5f, 98.5f })
+foreach (float entry in new[] { -1f, 0, 0.5f })
+foreach (float exit in new[] { -1f, 0, 0.5f })
+{
+    var bend = new RiverBend(100, across, forward, entry, exit);
+    var reverse = new RiverBend(100, forward, across, exit, entry);
+    Check(bend.Point(0) == (across, 0) && bend.Point(bend.Length) == (0, forward), "misaligned mouths");
+    if (across > 1 && forward > 1)
+    {
+        var (x0, z0) = bend.Point(0.01f);
+        var (x1, z1) = bend.Point(bend.Length - 0.01f);
+        Check(Math.Abs((x0 - across) / z0 - entry) < 0.02f, "changed upstream direction");
+        Check(Math.Abs((z1 - forward) / x1 - exit) < 0.02f, "changed downstream direction");
+    }
+    for (float d = 0; d <= bend.Length; d += 0.25f)
+    {
+        var (x, z) = bend.Point(d);
+        var (rz, rx) = reverse.Point(bend.Length - d);
+        Check(x >= 0 && x <= 99 && z >= 0 && z <= 99, "channel left map");
+        Check(Math.Abs(rx - x) + Math.Abs(rz - z) < 0.0001f, "reversing flow moved the bend");
+        Check(Math.Abs(across - x + z - d) < 0.0001f, "flow disagrees with river projection");
+    }
+    bends++;
+}
+Console.WriteLine($"Passed {cases} crossings, {corners} corners, angle wrap, group spacing, 45 river courses and {bends} bends.");
