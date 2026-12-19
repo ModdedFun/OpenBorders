@@ -4,16 +4,10 @@ Walk a drafted group across a map edge or through a corner. The camera follows t
 
 [**Download the compiled mod for RimWorld 1.7**](https://github.com/ModdedFun/OpenBorders/releases/latest/download/OpenBorders-1.7.zip) · [Installation](#play)
 
-### Diagonal crossing by a river
-
-| Each colonist crosses on arrival | Earlier build with a pause at the border |
+| Forest to desert | Diagonal crossing by a river |
 | --- | --- |
-| [![Two colonists cross a corner at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true) | [![The first colonist waits for the second at the border](Media/diagonal-original.gif)](Media/diagonal-original.mp4?raw=true) |
-| [Watch the full crossing at 60 fps](Media/diagonal.mp4?raw=true) | [Watch the original at 60 fps](Media/diagonal-original.mp4?raw=true) |
-
-### Forest to desert across a single edge
-
-![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
+| [![A colonist walks past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)](Media/forest-to-desert.mp4?raw=true) | [![Two colonists cross a corner at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true) |
+| [Watch the forest-to-desert transition at 60 fps](Media/forest-to-desert.mp4?raw=true) | [Watch the diagonal crossing at 60 fps](Media/diagonal.mp4?raw=true) |
 
 ## Project status
 
