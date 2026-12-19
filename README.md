@@ -2,6 +2,10 @@
 
 Walk a drafted group across a map edge. The camera follows the group over the terrain of both maps, preserving zoom, selection and the group's destination. Each map still owns its pawns, jobs and simulation.
 
+![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
+
+*Forest to desert across a map border. In-game footage at 1.9× speed.*
+
 ## Play
 
 1. If you cloned this repository, build it first. Copy the `OpenBorders` folder, including `Assemblies/OpenBorders.dll`, into RimWorld's `Mods` directory.
