@@ -6,6 +6,12 @@ Walk a drafted group across a map edge. The camera follows the group over the te
 
 *Forest to desert across a map border.*
 
+## Project status
+
+I made Open Borders for fun and **don’t plan to maintain it**. Feel free to fork it, keep it updated, or reuse any part of it in your own projects. The [0BSD license](LICENSE) lets you do that without asking me or giving credit.
+
+**AI disclosure** — I used OpenAI Codex to write and refactor the mod, run automated and in-game tests, and draft the documentation.
+
 ## Play
 
 1. If you cloned this repository, build it first. Copy the `OpenBorders` folder, including `Assemblies/OpenBorders.dll`, into RimWorld's `Mods` directory.
@@ -50,4 +56,4 @@ For a nonstandard Harmony location, pass `-p:HarmonyDir="...\1.7\Assemblies"`. T
 
 The drafted travel idea comes from [Walk The World by addvans](https://github.com/addvans/WalkTheWorld/tree/5a8aca27317cc1c00b516930c14d11759a796dc2). Open Borders implements movement, wilderness generation and rendering independently for RimWorld 1.7.
 
-Open Borders uses the [BSD Zero Clause License (0BSD)](LICENSE). You can use, modify, sell and redistribute the code without asking for permission or giving credit. RimWorld, Harmony and optional Workshop mods retain their own licenses.
+The [BSD Zero Clause License (0BSD)](LICENSE) covers Open Borders, including commercial use and redistribution. RimWorld, Harmony and optional Workshop mods retain their own licenses.
