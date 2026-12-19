@@ -98,15 +98,15 @@ internal sealed class WildernessBuild
         return true;
     }
 
-    internal Map Publish()
+    internal void Publish()
     {
         var source = Parent.source;
         Parent.source = null;
+        Parent.secondSource = null;
         Parent.routes = null;
         foreach (var thing in Map.listerThings.AllThings)
             Find.TickManager.RegisterAllTickabilityFor(thing);
         Weather.MatchInitialWeather(source, Map);
-        return source;
     }
 
     internal void Discard()

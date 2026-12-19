@@ -16,6 +16,33 @@ for (int i = 0; i <= 32; i++)
     Check(slots.Add(slot) && Math.Abs(slot) <= 16, "group spacing");
 }
 
+int corners = 0;
+foreach (int x in new[] { -1, 1 })
+foreach (int z in new[] { -1, 1 })
+foreach (var (w, h) in new[] { (100, 100), (250, 250), (199, 125) })
+foreach (var (a, b) in new[] { (100, 100), (250, 250), (137, 113) })
+{
+    int cx = x > 0 ? w : -1;
+    int cz = z > 0 ? h : -1;
+    Check(Border.Corner(cx, cz, w, h, 0) == (x, z), "diagonal click");
+    Check(Border.Corner(cx, cz - z, w, h, 0) == default, "edge click");
+    Check(Border.Corner(cx - 20 * x, cz - 20 * z, w, h, 20) == (x, z), "preload");
+    Check(Border.Corner(cx - 21 * x, cz - 20 * z, w, h, 20) == default, "outside preload");
+    var eastWest = Border.AtCorner(x, 0, w, h, a, b, (x, z));
+    var northSouth = Border.AtCorner(0, z, w, h, b, a, (x, z));
+    var diagonal = Border.AtCorner(x, z, w, h, 100, 100, (x, z));
+    foreach (var side in new[] { eastWest, northSouth })
+    {
+        var next = diagonal.RelativeTo(side);
+        var (sw, sh) = side.Vertical ? (a, b) : (b, a);
+        Check(next == Border.AtCorner(next.X, next.Z, sw, sh, 100, 100,
+            (x - 2 * side.X, z - 2 * side.Z)), "disconnected second leg");
+        Check(next.RelativeTo(side.Reverse) == diagonal, "corner round trip");
+        Check(side.RelativeTo(diagonal) == next.Reverse, "reverse edge");
+    }
+    corners++;
+}
+
 int cases = 0;
 foreach (var (width, height) in new[] { (250, 250), (100, 100), (199, 125) })
 foreach (var (otherWidth, otherHeight) in new[] { (100, 100), (250, 250), (137, 113) })
@@ -54,4 +81,4 @@ foreach (int mouth in new[] { 10, 50, 90 })
         Check(float.IsFinite(downstream.Offset(d)) && downstream.Offset(d) == upstream.Offset(d), "upstream bank mismatch");
 }
 Check(new RiverCourse(100, 30, 0, 0, 1, 0, 6).Slope == 0, "missing source flow");
-Console.WriteLine($"Passed {cases} crossings, angle wrap, group spacing and 45 river courses.");
+Console.WriteLine($"Passed {cases} crossings, {corners} corners, angle wrap, group spacing and 45 river courses.");

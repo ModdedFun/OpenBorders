@@ -12,8 +12,13 @@ public sealed class JoinTerrain : GenStep
     public override void Generate(Map map, GenStepParams parms)
     {
         var wilderness = (Wilderness)map.Parent;
-        var source = wilderness.source;
-        var border = wilderness.entrance;
+        Join(map, wilderness.source, wilderness.entrance, wilderness.routes);
+        if (wilderness.secondSource != null)
+            Join(map, wilderness.secondSource, wilderness.secondEntrance, null);
+    }
+
+    private void Join(Map map, Map source, Border border, Routes routes)
+    {
         int length = border.Along(map.Size);
         var elevation = MapGenerator.Elevation;
         var caves = MapGenerator.Caves;
@@ -55,7 +60,7 @@ public sealed class JoinTerrain : GenStep
             if (rock || !terrain.natural || terrain.temporary || terrain.layerable
                 || terrain.isFoundation || terrain.IsFlood || terrain.dontRender)
                 continue;
-            if (terrain.IsRiver && wilderness.routes?.river != null)
+            if (terrain.IsRiver && routes?.river != null)
             {
                 var river = edge.GetTerrain(map);
                 if (river.IsRiver && river != terrain && edge.GetEdifice(map) == null)

@@ -8,81 +8,79 @@ using UnityEngine;
 using Verse;
 using Verse.AI;
 using Verse.AI.Group;
+using static OpenBorders.Neighborhood;
 
 namespace OpenBorders;
 
 public sealed class Crossing : GameComponent
 {
-    private Map local;
-    private Map neighbor;
-    private Border border;
+    private readonly Neighborhood area = new();
+    private int leg;
     private Weather transition;
     private TravelCamera follow;
-    private WildernessBuild build;
     private (IntVec3 click, (Pawn pawn, Job job)[] selection)? pending;
     private List<Traveler> group = new();
-    internal Map Neighbor => neighbor;
 
     public Crossing(Game game) { }
 
+    internal bool Contains(Map map)
+    {
+        foreach (var link in area.maps)
+            if (link.map == map) return true;
+        return false;
+    }
+
+    internal Map NeighborAt(Map map, ref IntVec3 cell)
+    {
+        foreach (var source in area.maps)
+        {
+            if (source.map != map) continue;
+            var point = cell + source.border.Offset;
+            foreach (var (other, border) in area.maps)
+            {
+                if (other == null || other.Disposed || other == map) continue;
+                var position = point - border.Offset;
+                if (!position.InBounds(other)) continue;
+                cell = position;
+                return other;
+            }
+        }
+        return null;
+    }
+
     public override void GameComponentUpdate()
     {
-        if (build != null && Current.ProgramState == ProgramState.Playing && !LongEventHandler.ShouldWaitForEvent)
+        if ((area.Build != null || pending != null) && Current.ProgramState == ProgramState.Playing
+            && !LongEventHandler.ShouldWaitForEvent)
             AdvanceBuild(finish: false);
     }
 
     internal void AdvanceBuild(bool finish)
     {
-        if (build == null) return;
-        if (pending is { } order)
+        if (area.Build != null) area.Advance(finish);
+        if (pending is not { } order) return;
+        var selected = Find.Selector.SelectedPawns;
+        if (selected.Count != order.selection.Length || Find.CurrentMap != area.Local) pending = null;
+        for (int i = 0; pending != null && i < selected.Count; i++)
         {
-            var selected = Find.Selector.SelectedPawns;
-            if (selected.Count != order.selection.Length) pending = null;
-            for (int i = 0; pending != null && i < selected.Count; i++)
-            {
-                var (pawn, job) = order.selection[i];
-                if (pawn != selected[i] || !CanTravel(pawn) || pawn.CurJob != job && pawn.CurJob?.playerForced == true)
-                    pending = null;
-            }
+            var (pawn, job) = order.selection[i];
+            if (pawn != selected[i] || !CanTravel(pawn) || pawn.CurJob != job && pawn.CurJob?.playerForced == true)
+                pending = null;
         }
-
-        var work = build;
-        try
-        {
-            if (!work.Advance(finish)) return;
-        }
-        catch
-        {
-            build = null;
-            pending = null;
-            work.Discard();
-            throw;
-        }
-        build = null;
-        var click = pending?.click;
+        if (pending == null || area.Build != null || finish) return;
         pending = null;
-        var source = work.Publish();
-        if (Find.CurrentMap != source) return;
-        SetBorder(source, work.Map, work.Parent.entrance);
-        if (click.HasValue) Order(click.Value);
+        Order(order.click);
     }
 
     public override void ExposeData()
     {
-        Scribe_References.Look(ref local, "local");
-        Scribe_References.Look(ref neighbor, "neighbor");
-        var direction = border.Step;
-        var offset = border.Offset;
-        Scribe_Values.Look(ref direction, "direction");
-        Scribe_Values.Look(ref offset, "offset");
-        border = new(direction.x, direction.z, offset.x, offset.z);
+        area.ExposeData();
+        Scribe_Values.Look(ref leg, "leg");
         Scribe_Collections.Look(ref group, "travelers", LookMode.Deep);
         group ??= new();
+        if (Scribe.mode == LoadSaveMode.PostLoadInit && group.Count > 0 && leg == 0)
+            leg = area.maps[EastWest].map == null ? NorthSouth : EastWest;
     }
-
-    private static bool SupportsTravel(Map map) => map != null && !map.Disposed && !map.IsPocketMap
-        && (map.Parent is Wilderness || map.IsPlayerHome) && map.Tile.Valid
-        && map.Tile.Layer == Find.WorldGrid.Surface;
 
     private static bool CanTravel(Pawn pawn) => pawn.Spawned && pawn.Map == Find.CurrentMap && pawn.Drafted
         && pawn.IsColonistPlayerControlled && !pawn.Downed && !pawn.InMentalState
@@ -91,11 +89,12 @@ public sealed class Crossing : GameComponent
     public override void GameComponentTick()
     {
         Map map = Find.CurrentMap;
-        if (local != null && (local != map || neighbor == null || neighbor.Disposed))
+        if (area.Local != map || Array.Exists(area.maps, link => link.map is { Disposed: true }))
         {
             follow = null;
             group.Clear();
-            SetBorder(null, null, default);
+            pending = null;
+            area.Reset(map);
         }
         if (!WorldRendererUtility.DrawingMap || !Current.Game.PlayerHasControl)
             return;
@@ -105,100 +104,20 @@ public sealed class Crossing : GameComponent
             return;
         }
 
-        if (build != null || Find.TickManager.TicksGame % 15 != 0
+        if (area.Build != null || pending != null || Find.TickManager.TicksGame % 15 != 0
             || Find.Selector.NumSelected == 0 || !SupportsTravel(map))
             return;
         foreach (Pawn pawn in Find.Selector.SelectedPawns)
         {
             if (!CanTravel(pawn)) continue;
             var position = pawn.Position;
-            if (!CellRect.WholeMap(map).IsOnEdge(position, 20) || !Find.CameraDriver.CurrentViewRect.Contains(position))
+            if (!CellRect.WholeMap(map).IsOnEdge(position, PreloadDistance) || !Find.CameraDriver.CurrentViewRect.Contains(position))
                 continue;
-            var side = Border.Side(position.x, position.z, map.Size.x, map.Size.z);
-            if (neighbor != null && side != (border.X, border.Z)
-                && CellRect.WholeMap(map).IsOnEdge(position, Rot4.FromIntVec3(border.Step)))
-                return;
-            Connect(map, position, side);
+            var corner = Border.Corner(position.x, position.z, map.Size.x, map.Size.z, PreloadDistance);
+            if (corner != default) area.ConnectCorner(corner);
+            else area.Connect(position, Border.Side(position.x, position.z, map.Size.x, map.Size.z));
             return;
         }
-    }
-
-    private bool Connect(Map map, IntVec3 point, (int x, int z) side)
-    {
-        if (local == map && neighbor is { Disposed: false } && side == (border.X, border.Z))
-        {
-            int along = border.Along(point - border.Offset);
-            if (along >= 0 && along < border.Along(neighbor.Size)) return true;
-        }
-
-        PlanetTile tile = FindAdjacentTile(map, point, side);
-        if (!tile.Valid || Find.World.Impassable(tile))
-            return false;
-        Map target = Current.Game.FindMap(tile);
-        var size = target?.Size ?? new IntVec3(100, 1, 100);
-        var join = Border.Join(side.x, side.z, map.Size.x, map.Size.z, size.x, size.z,
-            side.x != 0 ? point.z : point.x);
-        if (target == null)
-        {
-            if (Find.WorldObjects.AnyWorldObjectAt(tile) || tile.Tile.Landmark != null)
-                return false;
-            build = new WildernessBuild(map, tile, size, join);
-            return true;
-        }
-        if (!SupportsTravel(target)) return false;
-
-        SetBorder(map, target, join);
-        return true;
-    }
-
-    private void SetBorder(Map map, Map target, Border join)
-    {
-        if (local != map) Waves.ShoreChanged?.Invoke(local);
-        if (neighbor != target) Waves.ShoreChanged?.Invoke(neighbor);
-        local = map;
-        neighbor = target;
-        border = join;
-        Waves.ShoreChanged?.Invoke(local);
-        Waves.ShoreChanged?.Invoke(neighbor);
-    }
-
-    internal (Map map, Border border) NeighborOf(Map map) => map == local ? (neighbor, border)
-        : map == neighbor ? (local, border.Reverse) : default;
-
-    private static PlanetTile FindAdjacentTile(Map map, IntVec3 point, (int x, int z) side)
-    {
-        var size = map.Size;
-        float x = side.x != 0 ? side.x : Math.Clamp((2f * point.x + 1) / size.x - 1, -1, 1);
-        float z = side.z != 0 ? side.z : Math.Clamp((2f * point.z + 1) / size.z - 1, -1, 1);
-        float bearing = MathF.Atan2(x, z) * (180f / MathF.PI);
-        var grid = Find.WorldGrid;
-        var direction = new Border(side.x, side.z, 0, 0);
-        var rim = direction.Reverse.EntryCell(direction.Along(point), size);
-        bool nearRoad = false, nearRiver = false;
-        for (int j = -4; j <= 4; j++)
-        {
-            var cell = rim + direction.Tangent * j;
-            if (!cell.InBounds(map)) continue;
-            nearRoad |= map.roadInfo.roadEdgeTiles.Contains(cell);
-            nearRiver |= map.terrainGrid.BaseTerrainAt(cell).IsRiver;
-        }
-        PlanetTile best = PlanetTile.Invalid;
-        const float maxAngle = 60f;
-        float bestScore = maxAngle;
-        int count = grid.GetTileNeighborCount(map.Tile);
-        for (int i = 0; i < count; i++)
-        {
-            PlanetTile tile = grid.GetTileNeighbor(map.Tile, i);
-            float angle = Border.AngularDistance(bearing, grid.GetHeadingFromTo(map.Tile, tile));
-            if (angle >= maxAngle) continue;
-            bool matches = nearRoad ? grid.GetRoadDef(map.Tile, tile) != null
-                : nearRiver && grid.GetRiverDef(map.Tile, tile) != null;
-            float score = matches ? angle - maxAngle : angle;
-            if (score >= bestScore) continue;
-            best = tile;
-            bestScore = score;
-        }
-        return best;
     }
 
     internal bool Order(IntVec3 click)
@@ -208,25 +127,27 @@ public sealed class Crossing : GameComponent
         var pawns = Find.Selector.SelectedPawns;
         if (pawns.Count == 0 || !pawns.All(CanTravel)) return false;
 
-        var side = Border.Side(click.x, click.z, map.Size.x, map.Size.z);
-        if (build == null && !Connect(map, click, side))
-            return Reject("OB_Blocked");
+        if (area.Local != map) area.Reset(map);
+        pending = null;
         group.Clear();
-        if (build != null)
+        var corner = Border.Corner(click.x, click.z, map.Size.x, map.Size.z, 0);
+        var side = Border.Side(click.x, click.z, map.Size.x, map.Size.z);
+        bool diagonal = corner != default;
+        if (area.Build == null && !(diagonal ? area.ConnectCorner(corner) : area.Connect(click, side)))
+            return Reject("OB_Blocked");
+        if (area.Build != null)
         {
             follow = null;
             pending = (click, pawns.Select(pawn => (pawn, pawn.CurJob)).ToArray());
             return true;
         }
 
-        // ClampInsideMap mutates its receiver.
-        var goal = (click - border.Offset).ClampInsideMap(neighbor);
-        var edge = click.ClampInsideMap(map);
-        foreach (var pawn in pawns)
+        leg = side.x != 0 ? EastWest : NorthSouth;
+        if (!PlanGroup(click, diagonal))
         {
-            var traveler = PlanRoute(pawn, edge, goal);
-            if (traveler == null) return Reject("OB_NoPath");
-            group.Add(traveler);
+            if (!diagonal) return Reject("OB_NoPath");
+            leg ^= Diagonal;
+            if (!PlanGroup(click, true)) return Reject("OB_NoPath");
         }
 
         foreach (var traveler in group)
@@ -235,39 +156,73 @@ public sealed class Crossing : GameComponent
                 return Reject("OB_Interrupted");
             FleckMaker.Static(traveler.exit, map, FleckDefOf.FeedbackGoto);
         }
-        follow = new TravelCamera(group, border.Step.ToVector3());
+        var direction = area.maps[diagonal ? Diagonal : leg].border.Step.ToVector3().normalized;
+        follow = new TravelCamera(group, direction);
         return true;
     }
 
-    private Traveler PlanRoute(Pawn pawn, IntVec3 edge, IntVec3 goal)
+    private bool PlanGroup(IntVec3 click, bool diagonal)
     {
-        var tangent = border.Tangent;
-        for (int i = 0; i <= 32; i++)
+        group.Clear();
+        var (middle, first) = area.maps[leg];
+        var (destination, last) = area.maps[diagonal ? Diagonal : leg];
+        var goal = (click - last.Offset).ClampInsideMap(destination);
+        var edge = click.ClampInsideMap(area.Local);
+        foreach (var pawn in Find.Selector.SelectedPawns)
         {
-            var exit = edge + tangent * Border.SlotOffset(i);
-            var entry = exit - border.EntryToExit;
-            if (!exit.InBounds(local) || !exit.StandableBy(local, pawn) || exit.Fogged(local)
-                || !CanOccupy(entry, pawn) || group.Exists(other => other.exit == exit)
-                || !pawn.CanReach(exit, PathEndMode.OnCell, Danger.Deadly))
-                continue;
-
-            for (int j = 0; j <= 16; j++)
+            Traveler route = null;
+            for (int i = 0; i <= 32 && route == null; i++)
             {
-                var destination = goal + tangent * Border.SlotOffset(j);
-                if (!group.Exists(other => other.goal == destination) && CanContinue(entry, destination, pawn))
-                    return new Traveler { pawn = pawn, exit = exit, entry = entry, goal = destination };
+                var exit = edge + first.Tangent * Border.SlotOffset(i);
+                var entry = exit - first.EntryToExit;
+                if (!exit.InBounds(area.Local) || !exit.StandableBy(area.Local, pawn) || exit.Fogged(area.Local)
+                    || !CanOccupy(middle, entry, pawn) || group.Exists(t => t.exit == exit)
+                    || !pawn.CanReach(exit, PathEndMode.OnCell, Danger.Deadly))
+                    continue;
+
+                if (!diagonal)
+                    route = FinishRoute(pawn, exit, entry, destination, goal, first, false);
+                else
+                {
+                    var second = last.RelativeTo(first);
+                    var turn = (edge - first.Offset).ClampInsideMap(middle);
+                    for (int j = 0; j <= 16 && route == null; j++)
+                    {
+                        var via = turn + first.Step * j;
+                        var arrival = via - second.EntryToExit;
+                        if (!CanOccupy(destination, arrival, pawn) || group.Exists(t => t.goal == via)
+                            || !CanContinue(middle, entry, via, pawn)) continue;
+                        var next = FinishRoute(pawn, via, arrival, destination, goal, second, true);
+                        if (next != null)
+                            route = new Traveler { pawn = pawn, exit = exit, entry = entry, goal = via, next = next };
+                    }
+                }
             }
+            if (route == null) return false;
+            group.Add(route);
+        }
+        return true;
+    }
+
+    private Traveler FinishRoute(Pawn pawn, IntVec3 exit, IntVec3 entry, Map map, IntVec3 goal,
+        Border border, bool diagonal)
+    {
+        for (int i = 0; i <= 16; i++)
+        {
+            var cell = goal + border.Tangent * Border.SlotOffset(i);
+            if (!group.Exists(t => (diagonal ? t.next : t).goal == cell) && CanContinue(map, entry, cell, pawn))
+                return new Traveler { pawn = pawn, exit = exit, entry = entry, goal = cell };
         }
         return null;
     }
 
-    private bool CanOccupy(IntVec3 cell, Pawn pawn) => cell.InBounds(neighbor) && !cell.Fogged(neighbor)
-        && cell.StandableBy(neighbor, pawn) && cell.GetFirstPawn(neighbor) == null
-        && !cell.ContainsStaticFire(neighbor);
+    private static bool CanOccupy(Map map, IntVec3 cell, Pawn pawn) => cell.InBounds(map) && !cell.Fogged(map)
+        && cell.StandableBy(map, pawn) && cell.GetFirstPawn(map) == null
+        && !cell.ContainsStaticFire(map);
 
     // RimWorld rejects pawn-specific reachability until the pawn is spawned here.
-    private bool CanContinue(IntVec3 entry, IntVec3 goal, Pawn pawn) => CanOccupy(goal, pawn)
-        && neighbor.reachability.CanReach(entry, goal, PathEndMode.OnCell,
+    private static bool CanContinue(Map map, IntVec3 entry, IntVec3 goal, Pawn pawn) => CanOccupy(map, goal, pawn)
+        && map.reachability.CanReach(entry, goal, PathEndMode.OnCell,
             TraverseMode.NoPassClosedDoors, Danger.Deadly);
 
     private bool Reject(string key)
@@ -286,10 +241,12 @@ public sealed class Crossing : GameComponent
             return;
         }
         if (group.Exists(t => t.pawn.Position != t.exit)) return;
+        Map target = area.maps[leg].map;
         foreach (var traveler in group)
         {
             var pawn = traveler.pawn;
-            if (CanOccupy(traveler.entry, pawn) && CanContinue(traveler.entry, traveler.goal, pawn)) continue;
+            if (CanOccupy(target, traveler.entry, pawn) && CanContinue(target, traveler.entry, traveler.goal, pawn))
+                continue;
             Reject("OB_NoPath");
             return;
         }
@@ -299,13 +256,14 @@ public sealed class Crossing : GameComponent
 
     private void Cross()
     {
+        var (neighbor, border) = area.maps[leg];
         var camera = Find.CameraDriver;
         var offset = border.Offset.ToVector3();
         float zoom = camera.RootSize;
         var position = (follow?.DisplayPosition(zoom) ?? camera.MyCamera.transform.position) - offset;
         var party = group;
         var facing = Rot4.FromIntVec3(border.Step);
-        group = new();
+        bool turning = party[0].next != null;
         foreach (var traveler in party)
         {
             var pawn = traveler.pawn;
@@ -321,10 +279,9 @@ public sealed class Crossing : GameComponent
             pawn.drafter.FireAtWill = fireAtWill;
         }
 
-        transition = new Weather(local);
-        (local, neighbor) = (neighbor, local);
-        border = border.Reverse;
-        Current.Game.CurrentMap = local;
+        transition = new Weather(area.Local);
+        area.MoveTo(leg);
+        Current.Game.CurrentMap = area.Local;
         foreach (var traveler in party)
         {
             var pawn = traveler.pawn;
@@ -335,7 +292,17 @@ public sealed class Crossing : GameComponent
             TweenedPosition(pawn.Drawer.tweener) = traveler.lastDrawPos;
         }
 
-        if (follow != null) follow.MapOffset = offset;
+        if (turning)
+        {
+            leg ^= Diagonal;
+            for (int i = 0; i < party.Count; i++) party[i] = party[i].next;
+            follow?.Turn(offset, area.maps[leg].border.Step.ToVector3());
+        }
+        else
+        {
+            group = new();
+            if (follow != null) follow.MapOffset = offset;
+        }
         camera.SetRootPosAndSize(position, zoom);
         Current.SubcameraDriver.UpdatePositions(camera.MyCamera);
         LastViewFrame(null) = -1;
@@ -344,8 +311,8 @@ public sealed class Crossing : GameComponent
     internal bool UpdateCamera(CameraDriver camera, bool manual, ref Vector3 root)
     {
         if (follow == null) return false;
-        if (manual || local != Find.CurrentMap || !WorldRendererUtility.DrawingMap
-            || !follow.Update(local, camera.RootSize))
+        if (manual || area.Local != Find.CurrentMap || !WorldRendererUtility.DrawingMap
+            || !follow.Update(area.Local, camera.RootSize))
         {
             follow = null;
             return false;
@@ -374,14 +341,14 @@ public sealed class Crossing : GameComponent
                 textBgColor: new Color(0.08f, 0.09f, 0.1f, 0.85f));
     }
 
-    internal bool DrawNeighbor(Map map) => local == map && neighbor is { Disposed: false }
+    internal bool DrawNeighbor(Map map) => area.Local == map
         && map.DrawMapClippers && !WorldComponent_GravshipController.GravshipRenderInProgess
-        && Panorama.Draw(map, neighbor, border);
+        && Panorama.Draw(map, area.maps);
 
     internal bool DrawWeather(WeatherManager weather)
     {
         if (transition == null) return false;
-        if (weather.map == local && transition.Draw(weather)) return true;
+        if (weather.map == area.Local && transition.Draw(weather)) return true;
         transition = null;
         return false;
     }
@@ -390,6 +357,7 @@ public sealed class Crossing : GameComponent
     {
         public Pawn pawn;
         public IntVec3 exit, entry, goal;
+        internal Traveler next;
         internal Vector3 lastDrawPos;
 
         internal bool IsFollowingOrder
@@ -409,6 +377,7 @@ public sealed class Crossing : GameComponent
             Scribe_Values.Look(ref exit, "exit");
             Scribe_Values.Look(ref entry, "entry");
             Scribe_Values.Look(ref goal, "goal");
+            Scribe_Deep.Look(ref next, "next");
         }
     }
 }

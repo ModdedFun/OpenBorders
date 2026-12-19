@@ -30,6 +30,26 @@ internal readonly partial record struct Border(int X, int Z, int OffsetX, int Of
             : new Border(x, z, shift, z > 0 ? height : -otherHeight);
     }
 
+    internal Border RelativeTo(Border origin) =>
+        new(X - origin.X, Z - origin.Z, OffsetX - origin.OffsetX, OffsetZ - origin.OffsetZ);
+
+    internal static (int x, int z) Corner(int x, int z, int width, int height, int margin)
+    {
+        int dx = x < margin ? -1 : x >= width - margin ? 1 : 0;
+        int dz = z < margin ? -1 : z >= height - margin ? 1 : 0;
+        return dx != 0 && dz != 0 ? (dx, dz) : default;
+    }
+
+    internal static Border AtCorner(int x, int z, int width, int height, int otherWidth, int otherHeight,
+        (int x, int z) corner)
+    {
+        int left = corner.x > 0 ? width : 0;
+        int bottom = corner.z > 0 ? height : 0;
+        if (x < 0 || x == 0 && corner.x > 0) left -= otherWidth;
+        if (z < 0 || z == 0 && corner.z > 0) bottom -= otherHeight;
+        return new Border(x, z, left, bottom);
+    }
+
     internal static float AngularDistance(float a, float b) =>
         Math.Abs(MathF.IEEERemainder(a - b, 360f));
 

@@ -10,6 +10,8 @@ public sealed class Wilderness : MapParent
     internal Border entrance;
     internal IntVec3 waveOrigin;
     internal Map source;
+    internal Map secondSource;
+    internal Border secondEntrance;
     internal Routes routes;
     internal BiomeDef incoming;
     private bool[] incomingCells;
@@ -51,7 +53,7 @@ public sealed class Wilderness : MapParent
     {
         Map map = Map;
         alsoRemoveWorldObject = source == null && map != Find.CurrentMap
-            && map != Current.Game.GetComponent<Crossing>().Neighbor
+            && !Current.Game.GetComponent<Crossing>().Contains(map)
             && !map.mapPawns.AnyPawnBlockingMapRemoval
             && !TransporterUtility.IncomingTransporterPreventingMapRemoval(map)
             && !map.listerBuildings.allBuildingsColonist.Any();

@@ -1,6 +1,6 @@
 # Open Borders for RimWorld 1.7
 
-Walk a drafted group across a map edge. The camera follows the group over the terrain of both maps, preserving zoom, selection and the group's destination. Each map still owns its pawns, jobs and simulation.
+Walk a drafted group across a map edge or through a corner. The camera follows the group, preserving zoom, selection and the group's destination. Each map still owns its pawns, jobs and simulation.
 
 ![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
 
@@ -17,7 +17,7 @@ I made Open Borders for fun and **don’t plan to maintain it**. Feel free to fo
 1. If you cloned this repository, build it first. Copy the `OpenBorders` folder, including `Assemblies/OpenBorders.dll`, into RimWorld's `Mods` directory.
 2. Enable [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) before Core, then enable Open Borders after Core and the expansions. Restart RimWorld. Walk The World is not required.
 3. On a surface home map, select and draft one or more colonists. They need free hands for travel. With the game running, a selected colonist in view within 20 cells of the edge starts loading nearby wilderness.
-4. Right-click **beyond the map edge** to travel. You can also do this before the preview appears. The order waits until both paths can be checked. Keep the group selected while the map loads. A normal right-click inside the map keeps its usual meaning. Use one unqueued order for the group.
+4. Right-click **beyond the map edge** to travel. You can also do this before the preview appears. For a diagonal move, click beyond both edges. The group crosses one edge, walks through a side map and crosses the second edge. The order waits until the whole route can be checked. Keep the group selected while the map loads. A normal right-click inside the map keeps its usual meaning. Use one unqueued order for the group.
 5. The camera starts following when the route is ready. The group walks to adjacent exit cells, waits for everyone, crosses and walks on to the destination. Zoom while following, or use the camera movement keys or middle mouse button to take control while the group keeps walking. Following ends on arrival.
 6. Right-click back across the same edge to return. Undrafting or redirecting a traveler before the crossing cancels the group transfer. Local movement orders can continue.
 
@@ -25,20 +25,23 @@ If a crossing is blocked, try another part of the border. Impassable tiles, unvi
 
 ## Continuity and limits
 
-- Only one shared edge is displayed at a time. The first approach selects a neighbor by bearing. Within four cells of a road exit or river, a nearby world link of that type takes priority. The visible strip and its reverse use the same cell offset.
-- The game builds new 100 × 100 wilderness over several frames. Each batch targets 4 ms on the game thread. Individual generation steps, room rebuilding and other mods' terrain or plant generators can take longer. Saving, changing maps or removing a map finishes any pending build immediately. At wide zoom, corners and parts of a longer map edge can extend beyond the preview.
-- Once both maps are ready, colonists transfer directly between them, keeping their fire-at-will settings. This skips caravan creation and world pathfinding.
+- Within 20 cells of two edges, the mod previews up to three neighbors. It loads the two side maps first, then looks for a passable world tile that borders both in the direction of the corner. If there is no suitable fourth tile, you can still use the available edges.
+- A diagonal order tries both routes around the corner if necessary. Everyone must be able to use the same route. A new obstacle can stop the group on the side map.
+- Away from corners, the first approach selects a neighbor by bearing. Within four cells of a road exit or river, a nearby world link of that type takes priority. The visible strip and its reverse use the same cell offset.
+- The game builds new 100 × 100 wilderness maps one at a time over several frames each. Each batch targets 4 ms on the game thread. Individual generation steps, room rebuilding and other mods' terrain or plant generators can take longer. Saving, changing maps or removing a map finishes any pending build immediately. At wide zoom, parts of a longer map edge can extend beyond the preview.
+- At each edge, colonists transfer directly between maps, keeping their fire-at-will settings. This skips caravan creation and world pathfinding.
 - A two-to-six-cell strip continues natural soil, sand, water and rock shapes into newly generated wilderness. Existing maps keep their terrain.
 - When the two primary biomes differ, patches of the departing biome extend up to 30 cells into new wilderness. RimWorld uses each cell's biome for ground, wild plants and regrowth. The destination keeps its climate. A tile with its own mixed-biome layout keeps that layout.
 - Ordinary stone continues across the join. The local rock generator gradually takes over within 16 cells, so a narrow outcrop can contain stone from the neighboring tile. The wall, its mining yield and the rough floor use the same stone type. Ore placement stays with RimWorld. The rim follows the source's natural roof thickness where possible. Fog blends visually across the edge without revealing cells.
 - When a world road crosses the shared strip, the new road starts at the old exit and matches its paving. RimWorld chooses the onward path, wear and bridges. Flagstone keeps the game's square edges. Blocked exits can force the game to route the road elsewhere.
 - During automatic follow, the camera moves in whole screen pixels to keep paving edges and textures aligned. At very low speeds you may see single-pixel steps. Manual panning uses RimWorld's usual camera.
 - Ordinary two-link rivers use the incoming channel's position, width and flow direction, then bend toward the next world link. River islands, deltas and confluences keep their own generators. A feature outside the overlapping strip or on a different edge cannot be joined. Without a matching channel, the strip can continue water as still water.
+- New diagonal wilderness continues natural ground and rock from both sides. Biome, road and river generation uses one incoming side, so a second road or river may not line up.
 - New coastline cells keep their ocean terrain. Preview water uses the neighboring map's dimensions and river flow texture.
 - [Waves](https://steamcommunity.com/sharedfiles/filedetails/?id=3831078430) and [Living Waters](https://steamcommunity.com/sharedfiles/filedetails/?id=3834245888) are optional. Load Open Borders after them. The preview draws their animated water layers. Waves reads shoreline cells across the join, and newly generated wilderness shares the original map's wave texture coordinates. Older wilderness keeps its old texture origin. Local currents and wave direction can still differ. Sounds, wakes and wildlife effects run on the active map only.
 - Compatible wilderness starts with the source weather. The maps then evolve independently. Lighting and precipitation blend over 2.5 seconds on crossing. The destination's simulation, weather label and temperature take effect immediately.
 - The adjoining map shows terrain, static scenery, shadows, fog and visible pawns. Orders, combat and building operate on the active map. No cross-map combat or continuous pathfinding is provided.
-- The current map and its neighbor stay loaded. Once another edge replaces them, unoccupied wilderness can disappear and regenerate later. Colonists, player buildings and incoming transporters can keep a map in memory. Carry loose valuables out with you.
+- The current map and up to three previews stay loaded. When a map leaves the preview, unoccupied wilderness can disappear and regenerate later. Colonists, player buildings and incoming transporters can keep a map in memory. Carry loose valuables out with you.
 - Save a separate copy before using the mod in an existing colony. Keep the mod enabled for saves containing its wilderness maps.
 
 ## Build and check
@@ -50,7 +53,7 @@ dotnet build Source -c Release -p:RimWorldDir="F:\SteamLibrary\steamapps\common\
 dotnet run --project Tests -c Release
 ```
 
-For a nonstandard Harmony location, pass `-p:HarmonyDir="...\1.7\Assemblies"`. The geometry tests run without the game. They check all four edges, map sizes, round trips, shared terrain coordinates, directional wrap, group spacing and river curves in both flow directions. The camera, pawn interpolation, road generation and section drawing depend on game internals tested against RimWorld 1.7.5041 rev1065.
+For a nonstandard Harmony location, pass `-p:HarmonyDir="...\1.7\Assemblies"`. The geometry tests run without the game. They check all four edges and corners, map sizes, round trips, shared terrain coordinates, directional wrap, group spacing and river curves in both flow directions. The camera, pawn interpolation, road generation and section drawing depend on game internals tested against RimWorld 1.7.5041 rev1065.
 
 ## Credits and license
 

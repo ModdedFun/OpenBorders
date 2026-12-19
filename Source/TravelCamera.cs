@@ -15,6 +15,12 @@ internal sealed class TravelCamera(List<Crossing.Traveler> party, Vector3 direct
 
     internal Vector3 MapOffset { get; set; }
 
+    internal void Turn(Vector3 offset, Vector3 heading)
+    {
+        position -= offset;
+        direction = heading;
+    }
+
     // Round only the displayed position so slow movement accumulates.
     internal Vector3 DisplayPosition(float zoom)
     {

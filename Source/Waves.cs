@@ -84,21 +84,16 @@ internal static class Waves
         var size = ___map.Size;
         if (x >= width && x <= size.x - width && z >= width && z <= size.z - width) return;
         if (Current.Game == null) return;
-        var (other, border) = Current.Game.GetComponent<Crossing>().NeighborOf(___map);
-        if (other == null || other.Disposed) return;
-        int depth = (border.X, border.Z) switch
-        {
-            (1, 0) => size.x - x,
-            (-1, 0) => x,
-            (0, 1) => size.z - z,
-            _ => z
-        };
+        var side = Border.Side(x, z, size.x + 1, size.z + 1);
+        var step = new IntVec3(side.x, 0, side.z);
+        int depth = side.x != 0 ? (side.x > 0 ? size.x - x : x) : (side.z > 0 ? size.z - z : z);
         if (Math.Abs(depth) >= width) return;
-        var step = border.Step;
         var edge = new IntVec3(x, 0, z) + step * depth;
         var here = edge - step * width;
-        var there = edge + step * width - border.Offset;
-        if (!there.InBounds(other) || !here.InBounds(___map)) return;
+        var there = edge + step * width;
+        if (!here.InBounds(___map)) return;
+        var other = Current.Game.GetComponent<Crossing>().NeighborAt(___map, ref there);
+        if (other == null) return;
 
         // Sample at the strip limit to avoid re-entering this blend.
         float near = waveDistance(___map, here.x, here.z);
@@ -162,10 +157,9 @@ internal static class Waves
         {
             cell = default;
             if (Current.Game == null) return false;
-            var (other, border) = Current.Game.GetComponent<Crossing>().NeighborOf(map);
-            if (other == null || other.Disposed) return false;
-            var position = new IntVec3(x, 0, z) - border.Offset;
-            if (!position.InBounds(other)) return false;
+            var position = new IntVec3(x, 0, z);
+            var other = Current.Game.GetComponent<Crossing>().NeighborAt(map, ref position);
+            if (other == null) return false;
 
             var shore = getField(other);
             int i = position.x + (position.z - minZ(shore)) * width(shore);

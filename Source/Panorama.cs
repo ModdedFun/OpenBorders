@@ -8,6 +8,7 @@ using Verse;
 
 namespace OpenBorders;
 
+[StaticConstructorOnStartup]
 internal static class Panorama
 {
     private static readonly Type WaterDepthLayer = typeof(SectionLayer).Assembly.GetType("Verse.SectionLayer_Watergen");
@@ -17,14 +18,36 @@ internal static class Panorama
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "layers")]
     private static extern ref List<SectionLayer> Layers(Section section);
 
-    internal static bool Draw(Map map, Map other, Border border)
+    internal static bool Draw(Map map, (Map map, Border border)[] maps)
     {
-        var offset = border.Offset;
         var view = Find.CameraDriver.CurrentViewRect.ExpandedBy(2);
-        var bounds = CellRect.WholeMap(other).MovedBy(offset);
-        if (!bounds.Overlaps(view)) return false;
+        Span<CellRect> bounds = stackalloc CellRect[4];
+        bounds[0] = CellRect.WholeMap(map);
+        int count = 1;
+        for (int i = 1; i < maps.Length; i++)
+        {
+            var (other, border) = maps[i];
+            if (other == null || other.Disposed) continue;
+            var rect = CellRect.WholeMap(other).MovedBy(border.Offset);
+            if (!rect.Overlaps(view)) continue;
+            bounds[count++] = rect;
+            var visible = view.MovedBy(-border.OffsetX, -border.OffsetZ).ClipInsideMap(other);
+            DrawMap(map, other, border.Offset, visible);
+            for (int j = 0; j < i; j++)
+            {
+                var (source, origin) = maps[j];
+                if (source == null || source.Disposed || (i ^ j) == Neighborhood.Diagonal) continue;
+                BlendEdge(source, other, border.RelativeTo(origin), visible, origin.Offset);
+            }
+            water.Clear();
+        }
+        if (count == 1) return false;
+        MaskOutsideMaps(map, view, bounds[..count]);
+        return true;
+    }
 
-        var visible = view.MovedBy(-offset.x, -offset.z).ClipInsideMap(other);
+    private static void DrawMap(Map map, Map other, IntVec3 offset, CellRect visible)
+    {
         var translation = offset.ToVector3();
         var matrix = Matrix4x4.Translate(translation);
         // SetTextures updates global shaders even for an off-screen map.
@@ -78,42 +101,40 @@ internal static class Panorama
             if (visible.Contains(pawn.Position) && !pawn.Position.Fogged(other))
                 pawn.Drawer.renderer.RenderPawnAt(pawn.DrawPos + translation);
         }
-
-        BlendEdge(map, other, border, visible);
-        water.Clear();
-        MaskOutsideMap(map, CellRect.WholeMap(map), border, view);
-        MaskOutsideMap(map, bounds, border.Reverse, view);
-        return true;
     }
 
     private static bool UsesWaterTextures(Material material) => material.HasProperty(ShaderPropertyIDs.WaterOutputTex)
         || material.HasProperty(ShaderPropertyIDs.WaterOffsetTex)
         || material.HasProperty(ShaderPropertyIDs.WaterReflectionTex);
 
-    private static void MaskOutsideMap(Map map, CellRect bounds, Border border, CellRect view)
+    private static void MaskOutsideMaps(Map map, CellRect view, ReadOnlySpan<CellRect> bounds)
     {
-        if (border.X > 0) view.maxX = Math.Min(view.maxX, bounds.maxX);
-        if (border.X < 0) view.minX = Math.Max(view.minX, bounds.minX);
-        if (border.Z > 0) view.maxZ = Math.Min(view.maxZ, bounds.maxZ);
-        if (border.Z < 0) view.minZ = Math.Max(view.minZ, bounds.minZ);
         if (view.IsEmpty) return;
-
-        int bottom = Math.Max(view.minZ, bounds.minZ);
-        int top = Math.Min(view.maxZ, bounds.maxZ);
-        Fill(view.minX, view.minZ, view.maxX, Math.Min(view.maxZ, bounds.minZ - 1));
-        Fill(view.minX, Math.Max(view.minZ, bounds.maxZ + 1), view.maxX, view.maxZ);
-        Fill(view.minX, bottom, Math.Min(view.maxX, bounds.minX - 1), top);
-        Fill(Math.Max(view.minX, bounds.maxX + 1), bottom, view.maxX, top);
-
-        void Fill(int left, int bottom, int right, int top)
+        while (!bounds.IsEmpty)
         {
-            if (right < left || top < bottom) return;
-            var center = new Vector3((left + right + 1) * 0.5f, AltitudeLayer.WorldClipper.AltitudeFor(),
-                (bottom + top + 1) * 0.5f);
-            var scale = new Vector3(right - left + 1, 1, top - bottom + 1);
-            var matrix = Matrix4x4.TRS(center, Quaternion.identity, scale);
-            Graphics.DrawMesh(MeshPool.plane10, matrix, map.MapEdgeMaterial, 0);
+            var rect = bounds[0];
+            bounds = bounds[1..];
+            if (!rect.Overlaps(view)) continue;
+            var strip = view;
+            strip.maxZ = rect.minZ - 1;
+            MaskOutsideMaps(map, strip, bounds);
+            strip = view;
+            strip.minZ = rect.maxZ + 1;
+            MaskOutsideMaps(map, strip, bounds);
+            view.minZ = Math.Max(view.minZ, rect.minZ);
+            view.maxZ = Math.Min(view.maxZ, rect.maxZ);
+            strip = view;
+            strip.maxX = rect.minX - 1;
+            MaskOutsideMaps(map, strip, bounds);
+            view.minX = rect.maxX + 1;
+            MaskOutsideMaps(map, view, bounds);
+            return;
         }
+        var center = new Vector3((view.minX + view.maxX + 1) * 0.5f, AltitudeLayer.WorldClipper.AltitudeFor(),
+            (view.minZ + view.maxZ + 1) * 0.5f);
+        var scale = new Vector3(view.Width, 1, view.Height);
+        var matrix = Matrix4x4.TRS(center, Quaternion.identity, scale);
+        Graphics.DrawMesh(MeshPool.plane10, matrix, map.MapEdgeMaterial, 0);
     }
 
     private static readonly Color32 opaque = new(255, 255, 255, 255);
@@ -137,7 +158,7 @@ internal static class Panorama
         triangles = [0, 1, 2, 0, 2, 3, 4, 1, 0, 3, 2, 5]
     };
 
-    private static void BlendEdge(Map map, Map other, Border border, CellRect visible)
+    private static void BlendEdge(Map map, Map other, Border border, CellRect visible, IntVec3 origin)
     {
         var step = border.Step;
         int start = border.Vertical ? visible.minZ : visible.minX;
@@ -147,7 +168,7 @@ internal static class Panorama
             var entry = border.EntryCell(i, other.Size);
             var exit = entry + border.EntryToExit;
             if (!exit.InBounds(map)) continue;
-            var center = exit.ToVector3Shifted() + step.ToVector3() * 0.5f;
+            var center = (exit + origin).ToVector3Shifted() + step.ToVector3() * 0.5f;
             bool fogHere = exit.Fogged(map), fogThere = entry.Fogged(other);
             if (fogHere || fogThere)
             {
