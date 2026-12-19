@@ -4,10 +4,29 @@ Walk a drafted group across a map edge or through a corner. The camera follows t
 
 [**Download the compiled mod for RimWorld 1.7**](https://github.com/ModdedFun/OpenBorders/releases/latest/download/OpenBorders-1.7.zip) · [Installation](#play)
 
-| Forest to desert | Diagonal crossing by a river | Diagonal crossing with wildlife |
-| --- | --- | --- |
-| [![A colonist walks past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)](Media/forest-to-desert.mp4?raw=true) | [![Two colonists cross a corner at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true) | [![Three colonists cross a corner with deer and muffalo visible on the far side](Media/diagonal-wildlife.gif)](Media/diagonal-wildlife.mp4?raw=true) |
-| [Watch at 60 fps](Media/forest-to-desert.mp4?raw=true) | [Watch at 60 fps](Media/diagonal.mp4?raw=true) | [Watch at 60 fps](Media/diagonal-wildlife.mp4?raw=true) |
+### Forest to desert
+
+<a href="Media/forest-to-desert.mp4?raw=true">
+  <img src="Media/forest-to-desert.gif" width="100%" alt="A colonist walks past a rocky outcrop from forest into desert">
+</a>
+
+[Watch at 60 fps](Media/forest-to-desert.mp4?raw=true)
+
+### Diagonal crossing by a river
+
+<a href="Media/diagonal.mp4?raw=true">
+  <img src="Media/diagonal.gif" width="100%" alt="Two colonists cross a corner at their own pace">
+</a>
+
+[Watch at 60 fps](Media/diagonal.mp4?raw=true)
+
+### Diagonal crossing with wildlife
+
+<a href="Media/diagonal-wildlife.mp4?raw=true">
+  <img src="Media/diagonal-wildlife.gif" width="100%" alt="Three colonists cross a corner with deer and muffalo visible on the far side">
+</a>
+
+[Watch at 60 fps](Media/diagonal-wildlife.mp4?raw=true)
 
 ## Project status
 
