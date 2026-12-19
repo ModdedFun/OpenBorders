@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <OB_Blocked>This border leads to impassable terrain or a special location. Use world travel for special locations.</OB_Blocked>
+  <OB_NoPath>No clear crossing for the whole group here. Try another part of the border.</OB_NoPath>
+  <OB_Interrupted>Crossing cancelled. All travelers must reach the border together.</OB_Interrupted>
+  <OB_Hint>Right-click to walk across</OB_Hint>
+</LanguageData>

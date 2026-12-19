@@ -1,0 +1,57 @@
+using System;
+using System.Collections.Generic;
+using OpenBorders;
+
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new Exception(message);
+}
+
+Check(Border.AngularDistance(359, 1) == 2, "north wrap");
+Check(Border.AngularDistance(-90, 270) == 0, "west heading");
+var slots = new HashSet<int>();
+for (int i = 0; i <= 32; i++)
+{
+    int slot = Border.SlotOffset(i);
+    Check(slots.Add(slot) && Math.Abs(slot) <= 16, "group spacing");
+}
+
+int cases = 0;
+foreach (var (width, height) in new[] { (250, 250), (100, 100), (199, 125) })
+foreach (var (otherWidth, otherHeight) in new[] { (100, 100), (250, 250), (137, 113) })
+foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+for (int i = 0; i < (dx != 0 ? height : width); i++)
+{
+    int x = dx == 0 ? i : dx == 1 ? width - 1 : 0;
+    int z = dz == 0 ? i : dz == 1 ? height - 1 : 0;
+    Check(Border.Side(x + dx, z + dz, width, height) == (dx, dz), "side mismatch");
+    var border = Border.Join(dx, dz, width, height, otherWidth, otherHeight, i);
+    int entryX = x + dx - border.OffsetX;
+    int entryZ = z + dz - border.OffsetZ;
+    int along = border.Vertical ? entryZ : entryX;
+    Check(border.Entry(along, otherWidth, otherHeight) == (entryX, entryZ), "terrain and travel disagree");
+    Check(entryX >= 0 && entryX < otherWidth && entryZ >= 0 && entryZ < otherHeight, "entry outside map");
+    if (dx != 0) Check(entryX == (dx == 1 ? 0 : otherWidth - 1), "wrong east/west edge");
+    else Check(entryZ == (dz == 1 ? 0 : otherHeight - 1), "wrong north/south edge");
+    Check(border.Reverse.Reverse == border, "non-invertible transform");
+    var back = border.Reverse;
+    Check(entryX - dx - back.OffsetX == x && entryZ - dz - back.OffsetZ == z, "return mismatch");
+    if (width == otherWidth && height == otherHeight)
+        Check((dx == 0 ? entryX : entryZ) == i, "mirrored entry");
+    cases++;
+}
+
+foreach (float slope in new[] { -1f, -0.5f, 0f, 0.4f, 1f })
+foreach (int side in new[] { -1, 0, 1 })
+foreach (int mouth in new[] { 10, 50, 90 })
+{
+    var downstream = new RiverCourse(100, mouth, 2, slope * 2, side == 0 ? 1 : 0, side, 14);
+    var upstream = new RiverCourse(100, mouth, -2, -slope * 2, side == 0 ? 1 : 0, side, 14);
+    Check(downstream.Offset(0) == 0, "river moved its mouth");
+    Check(Math.Abs(downstream.Offset(0.01f) / 0.01f - slope) < 0.002f, "incoming flow changed direction");
+    Check(mouth + downstream.Offset(100) == (side < 0 ? -14f : side > 0 ? 114f : 49.5f), "missed river exit");
+    for (int d = -1; d <= 101; d++)
+        Check(float.IsFinite(downstream.Offset(d)) && downstream.Offset(d) == upstream.Offset(d), "upstream bank mismatch");
+}
+Check(new RiverCourse(100, 30, 0, 0, 1, 0, 6).Slope == 0, "missing source flow");
+Console.WriteLine($"Passed {cases} crossings, angle wrap, group spacing and 45 river courses.");

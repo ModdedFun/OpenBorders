@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <WorldObjectDef ParentName="StaticWorldObjectBase">
+    <defName>OpenBorders_Wilderness</defName>
+    <label>wilderness</label>
+    <description>Open ground adjoining a map you have explored. Unoccupied wilderness is temporary.</description>
+    <worldObjectClass>OpenBorders.Wilderness</worldObjectClass>
+    <texture>World/WorldObjects/Camp</texture>
+    <isTempIncidentMapOwner>true</isTempIncidentMapOwner>
+    <mapGenerator>Encounter</mapGenerator>
+    <comps>
+      <li Class="WorldObjectCompProperties_FormCaravan" />
+    </comps>
+  </WorldObjectDef>
+  <GenStepDef>
+    <defName>OpenBorders_Relief</defName>
+    <order>190</order>
+    <genStep Class="OpenBorders.JoinTerrain"><relief>true</relief></genStep>
+  </GenStepDef>
+  <GenStepDef>
+    <defName>OpenBorders_Ground</defName>
+    <order>380</order>
+    <genStep Class="OpenBorders.JoinTerrain" />
+  </GenStepDef>
+</Defs>

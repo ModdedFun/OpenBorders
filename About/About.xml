@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Open Borders</name>
+  <author>Plexus</author>
+  <packageId>plexus.openborders</packageId>
+  <supportedVersions><li>1.7</li></supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>brrainz.harmony</li>
+    <li>ludeon.rimworld</li>
+    <li>patrickschwarzer.waves</li>
+    <li>patrickschwarzer.rivers</li>
+  </loadAfter>
+  <description>Draft colonists and right-click beyond the map edge to walk into adjacent wilderness. The camera follows the group across the border. Walk back the same way to return. Inspired by addvans' Walk The World.</description>
+</ModMetaData>
