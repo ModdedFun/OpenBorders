@@ -42,7 +42,8 @@ If a crossing is blocked, try another part of the border. Impassable tiles, unvi
 - New coastline cells keep their ocean terrain. Preview water uses the neighboring map's dimensions and river flow texture.
 - [Waves](https://steamcommunity.com/sharedfiles/filedetails/?id=3831078430) and [Living Waters](https://steamcommunity.com/sharedfiles/filedetails/?id=3834245888) are optional. Load Open Borders after them. The preview draws their animated water layers. Waves reads shoreline cells across the join, and newly generated wilderness shares the original map's wave texture coordinates. Older wilderness keeps its old texture origin. Local currents and wave direction can still differ. Sounds, wakes and wildlife effects run on the active map only.
 - Compatible wilderness starts with the source weather. The maps then evolve independently. Lighting and precipitation blend over 2.5 seconds on crossing. The destination's simulation, weather label and temperature take effect immediately.
-- The adjoining map shows terrain, static scenery, shadows, fog and visible pawns. Orders, combat and building operate on the active map. No cross-map combat or continuous pathfinding is provided.
+- Neighboring maps show terrain, static scenery, shadows, colonists, visitors, enemies and wildlife. Fog of war and concealment still apply. Pawns stay visible while the group is split between maps.
+- Orders, combat and building operate on the active map. No cross-map combat or continuous pathfinding is provided.
 - The current map and up to three previews stay loaded. When a map leaves the preview, unoccupied wilderness can disappear and regenerate later. Colonists, player buildings and incoming transporters can keep a map in memory. Carry loose valuables out with you.
 - Save a separate copy before using the mod in an existing colony. Keep the mod enabled for saves containing its wilderness maps.
 
