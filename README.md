@@ -2,16 +2,18 @@
 
 Walk a drafted group across a map edge or through a corner. The camera follows the group, preserving zoom, selection and the group's destination. Each map still owns its pawns, jobs and simulation.
 
-[![Two colonists cross a corner beside a river, each at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true)
+[**Download the compiled mod for RimWorld 1.7**](https://github.com/ModdedFun/OpenBorders/releases/latest/download/OpenBorders-1.7.zip) · [Installation](#play)
 
-[Diagonal crossing at 60 fps](Media/diagonal.mp4?raw=true) · [Original recording with the group waiting at the border](Media/diagonal-original.mp4?raw=true)
+### Diagonal crossing by a river
 
-<details>
-<summary>Forest to desert across a single edge</summary>
+| Each colonist crosses on arrival | Earlier build with a pause at the border |
+| --- | --- |
+| [![Two colonists cross a corner at their own pace](Media/diagonal.gif)](Media/diagonal.mp4?raw=true) | [![The first colonist waits for the second at the border](Media/diagonal-original.gif)](Media/diagonal-original.mp4?raw=true) |
+| [Watch the full crossing at 60 fps](Media/diagonal.mp4?raw=true) | [Watch the original at 60 fps](Media/diagonal-original.mp4?raw=true) |
+
+### Forest to desert across a single edge
 
 ![The camera follows a colonist past a rocky outcrop from forest into desert](Media/forest-to-desert.gif)
-
-</details>
 
 ## Project status
 
@@ -21,7 +23,7 @@ I made Open Borders for fun and **don’t plan to maintain it**. Feel free to fo
 
 ## Play
 
-1. If you cloned this repository, build it first. Copy the `OpenBorders` folder, including `Assemblies/OpenBorders.dll`, into RimWorld's `Mods` directory.
+1. Close RimWorld and extract the [compiled ZIP](https://github.com/ModdedFun/OpenBorders/releases/latest/download/OpenBorders-1.7.zip) into the game's `Mods` directory. Check that `Mods/OpenBorders/Assemblies/OpenBorders.dll` exists. If you cloned this repository, build it first.
 2. Enable [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) before Core, then enable Open Borders after Core and the expansions. Restart RimWorld. Walk The World is not required.
 3. On a surface home map, select and draft one or more colonists. They need free hands for travel. With the game running, a selected colonist in view within 20 cells of the edge starts loading nearby wilderness.
 4. Right-click **beyond the map edge** to travel. You can also do this before the preview appears. For a diagonal move, click beyond both edges. The group crosses one edge, walks through a side map and crosses the second edge. The order waits until the whole route can be checked. Keep the group selected while the map loads. A normal right-click inside the map keeps its usual meaning. Use one unqueued order for the group.
