@@ -2,6 +2,7 @@
 <LanguageData>
   <OB_Blocked>This border leads to impassable terrain or a special location. Use world travel for special locations.</OB_Blocked>
   <OB_NoPath>No clear crossing for the whole group here. Try another part of the border.</OB_NoPath>
-  <OB_Interrupted>Crossing cancelled. All travelers must reach the border together.</OB_Interrupted>
+  <OB_Interrupted>Border crossing interrupted.</OB_Interrupted>
+  <OB_BlockedPath>{0} stopped at the border because the route is blocked.</OB_BlockedPath>
   <OB_Hint>Right-click to walk across</OB_Hint>
 </LanguageData>

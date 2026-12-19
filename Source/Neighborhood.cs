@@ -59,6 +59,13 @@ internal sealed class Neighborhood
             if (link.map is { Disposed: false }) Waves.ShoreChanged(link.map);
     }
 
+    internal int IndexOf(Map map)
+    {
+        for (int i = 0; i < maps.Length; i++)
+            if (maps[i].map == map) return i;
+        return -1;
+    }
+
     internal void MoveTo(int index)
     {
         var origin = maps[index].border;

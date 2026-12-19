@@ -8,55 +8,57 @@ using Verse;
 namespace OpenBorders;
 
 [HarmonyPatch(typeof(CameraDriver), nameof(CameraDriver.Update))]
-internal sealed class TravelCamera(List<Crossing.Traveler> party, Vector3 direction)
+internal sealed class TravelCamera(List<Crossing.Traveler> party, Neighborhood area, int destination)
 {
     private Vector3 position = Find.CameraDriver.MyCamera.transform.position;
     private Vector3 velocity;
 
-    internal Vector3 MapOffset { get; set; }
+    private readonly Map target = area.maps[destination].map;
 
-    internal void Turn(Vector3 offset, Vector3 heading)
-    {
-        position -= offset;
-        direction = heading;
-    }
+    internal void Rebase(Vector3 offset) => position -= offset;
 
     // Round only the displayed position so slow movement accumulates.
     internal Vector3 DisplayPosition(float zoom)
     {
         float scale = Screen.height / (2f * zoom);
         return new Vector3(Mathf.Round(position.x * scale) / scale, position.y,
-            Mathf.Round(position.z * scale) / scale) - MapOffset;
+            Mathf.Round(position.z * scale) / scale);
     }
 
     internal bool Update(Map map, float zoom)
     {
-        bool approaching = MapOffset == Vector3.zero;
-        bool arrived = !approaching;
+        int targetIndex = area.IndexOf(target);
+        if (targetIndex < 0) return false;
+        bool arrived = true;
         var center = Vector3.zero;
         var goal = Vector3.zero;
         foreach (var traveler in party)
         {
             var pawn = traveler.pawn;
-            if (!pawn.Spawned || pawn.Map != map || !pawn.Drafted || pawn.Downed) return false;
-            if (!approaching && pawn.Position != traveler.goal)
+            if (!pawn.Spawned || !pawn.Drafted || pawn.Downed) return false;
+            int index = area.IndexOf(pawn.Map);
+            if (index < 0) return false;
+            if (index != targetIndex) arrived = false;
+            else if (pawn.Position != traveler.FinalGoal)
             {
-                if (pawn.CurJobDef != JobDefOf.Goto || pawn.CurJob.targetA.Cell != traveler.goal) return false;
+                if (pawn.CurJobDef != JobDefOf.Goto || pawn.CurJob.targetA.Cell != traveler.FinalGoal)
+                    return false;
                 arrived = false;
             }
             pawn.Drawer.tweener.PreDrawPosCalculation();
-            center += pawn.Drawer.tweener.TweenedPos;
-            if (!approaching) goal += traveler.goal.ToVector3Shifted();
+            center += pawn.Drawer.tweener.TweenedPos + area.maps[index].border.Offset.ToVector3();
+            goal += traveler.FinalGoal.ToVector3Shifted();
         }
         center /= party.Count;
-        float lead = approaching ? 1.5f : Mathf.Clamp(Vector3.Dot(goal / party.Count - center, direction), 0f, 1.5f);
-        center += direction * lead;
+        goal = goal / party.Count + area.maps[targetIndex].border.Offset.ToVector3();
+        var delta = goal - center;
+        delta.y = 0;
+        center += Vector3.ClampMagnitude(delta, 1.5f);
         if (arrived)
         {
             center.x = Mathf.Clamp(center.x, 2f, map.Size.x - 2f);
             center.z = Mathf.Clamp(center.z, 2f, map.Size.z - 2f);
         }
-        center += MapOffset;
         center.y = position.y;
         position = Vector3.SmoothDamp(position, center, ref velocity, 0.34f, zoom * 2f,
             Mathf.Min(Time.deltaTime, 0.05f));

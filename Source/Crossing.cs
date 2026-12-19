@@ -18,17 +18,13 @@ public sealed class Crossing : GameComponent
     private int leg;
     private Weather transition;
     private TravelCamera follow;
+    private bool resumeFollow;
     private (IntVec3 click, (Pawn pawn, Job job)[] selection)? pending;
     private List<Traveler> group = new();
 
     public Crossing(Game game) { }
 
-    internal bool Contains(Map map)
-    {
-        foreach (var link in area.maps)
-            if (link.map == map) return true;
-        return false;
-    }
+    internal bool Contains(Map map) => area.IndexOf(map) >= 0;
 
     internal Map NeighborAt(Map map, ref IntVec3 cell)
     {
@@ -76,13 +72,25 @@ public sealed class Crossing : GameComponent
     {
         area.ExposeData();
         Scribe_Values.Look(ref leg, "leg");
+        if (Scribe.mode == LoadSaveMode.Saving) resumeFollow = follow != null && group.Count != 0;
+        Scribe_Values.Look(ref resumeFollow, "following");
         Scribe_Collections.Look(ref group, "travelers", LookMode.Deep);
         group ??= new();
         if (Scribe.mode == LoadSaveMode.PostLoadInit && group.Count > 0 && leg == 0)
             leg = area.maps[EastWest].map == null ? NorthSouth : EastWest;
     }
 
-    private static bool CanTravel(Pawn pawn) => pawn.Spawned && pawn.Map == Find.CurrentMap && pawn.Drafted
+    public override void LoadedGame()
+    {
+        if (resumeFollow && group.Count != 0)
+            follow = new TravelCamera(group, area, Destination);
+    }
+
+    private int Destination => group[0].next == null ? leg : Diagonal;
+
+    private static bool CanTravel(Pawn pawn) => pawn.Map == Find.CurrentMap && Ready(pawn);
+
+    private static bool Ready(Pawn pawn) => pawn.Spawned && pawn.Drafted
         && pawn.IsColonistPlayerControlled && !pawn.Downed && !pawn.InMentalState
         && pawn.carryTracker.CarriedThing == null;
 
@@ -156,8 +164,7 @@ public sealed class Crossing : GameComponent
                 return Reject("OB_Interrupted");
             FleckMaker.Static(traveler.exit, map, FleckDefOf.FeedbackGoto);
         }
-        var direction = area.maps[diagonal ? Diagonal : leg].border.Step.ToVector3().normalized;
-        follow = new TravelCamera(group, direction);
+        follow = new TravelCamera(group, area, Destination);
         return true;
     }
 
@@ -235,74 +242,76 @@ public sealed class Crossing : GameComponent
 
     private void CheckArrival()
     {
-        if (!group.TrueForAll(t => t.IsFollowingOrder))
+        // Keep one coordinate origin while travelers are on different maps.
+        int destination = Destination;
+        bool finished = true;
+        for (int i = group.Count - 1; i >= 0; i--)
         {
-            Reject("OB_Interrupted");
-            return;
-        }
-        if (group.Exists(t => t.pawn.Position != t.exit)) return;
-        Map target = area.maps[leg].map;
-        foreach (var traveler in group)
-        {
-            var pawn = traveler.pawn;
-            if (CanOccupy(target, traveler.entry, pawn) && CanContinue(target, traveler.entry, traveler.goal, pawn))
+            var route = group[i];
+            var pawn = route.pawn;
+            int current = pawn != null && Ready(pawn) ? area.IndexOf(pawn.Map) : -1;
+            if (current == destination) continue;
+
+            var step = current == 0 ? route : current == leg ? route.next : null;
+            if (step == null || !step.IsFollowingOrder)
+            {
+                group.RemoveAt(i);
+                Messages.Message("OB_Interrupted".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 continue;
-            Reject("OB_NoPath");
-            return;
+            }
+            if (pawn.Position != step.exit)
+            {
+                finished = false;
+                continue;
+            }
+
+            var (neighbor, border) = area.maps[current == 0 ? leg : destination];
+            if (!CanOccupy(neighbor, step.entry, pawn) || !CanContinue(neighbor, step.entry, step.goal, pawn))
+            {
+                group.RemoveAt(i);
+                Messages.Message("OB_BlockedPath".Translate(pawn.LabelShort), MessageTypeDefOf.RejectInput,
+                    historical: false);
+                continue;
+            }
+            Cross(step, neighbor, border.RelativeTo(area.maps[current].border));
+            if (step.next != null) finished = false;
         }
 
-        Cross();
+        if (group.Count == 0) follow = null;
+        else if (finished) EnterMap(destination);
     }
 
-    private void Cross()
+    private static void Cross(Traveler step, Map neighbor, Border border)
     {
-        var (neighbor, border) = area.maps[leg];
+        var pawn = step.pawn;
+        var tweener = pawn.Drawer.tweener;
+        tweener.PreDrawPosCalculation();
+        var position = tweener.TweenedPos - border.Offset.ToVector3();
+        bool fireAtWill = pawn.drafter.FireAtWill;
+        pawn.GetLord()?.Notify_PawnLost(pawn, PawnLostCondition.ExitedMap);
+        pawn.DeSpawnOrDeselect();
+        GenSpawn.Spawn(pawn, step.entry, neighbor, Rot4.FromIntVec3(border.Step));
+        pawn.drafter.Drafted = true;
+        pawn.drafter.FireAtWill = fireAtWill;
+        if (step.goal != step.entry)
+            pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.Goto, step.goal));
+        pawn.Drawer.tweener.ResetTweenedPosToRoot();
+        TweenedPosition(pawn.Drawer.tweener) = position;
+    }
+
+    private void EnterMap(int destination)
+    {
         var camera = Find.CameraDriver;
-        var offset = border.Offset.ToVector3();
+        var offset = area.maps[destination].border.Offset.ToVector3();
         float zoom = camera.RootSize;
         var position = (follow?.DisplayPosition(zoom) ?? camera.MyCamera.transform.position) - offset;
-        var party = group;
-        var facing = Rot4.FromIntVec3(border.Step);
-        bool turning = party[0].next != null;
-        foreach (var traveler in party)
-        {
-            var pawn = traveler.pawn;
-            var tweener = pawn.Drawer.tweener;
-            tweener.PreDrawPosCalculation();
-            traveler.lastDrawPos = tweener.TweenedPos - offset;
-
-            bool fireAtWill = pawn.drafter.FireAtWill;
-            pawn.GetLord()?.Notify_PawnLost(pawn, PawnLostCondition.ExitedMap);
-            pawn.DeSpawnOrDeselect();
-            GenSpawn.Spawn(pawn, traveler.entry, neighbor, facing);
-            pawn.drafter.Drafted = true;
-            pawn.drafter.FireAtWill = fireAtWill;
-        }
-
         transition = new Weather(area.Local);
-        area.MoveTo(leg);
+        area.MoveTo(destination);
         Current.Game.CurrentMap = area.Local;
-        foreach (var traveler in party)
-        {
-            var pawn = traveler.pawn;
-            Find.Selector.Select(pawn, playSound: false);
-            if (traveler.goal != traveler.entry)
-                pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.Goto, traveler.goal));
-            pawn.Drawer.tweener.ResetTweenedPosToRoot();
-            TweenedPosition(pawn.Drawer.tweener) = traveler.lastDrawPos;
-        }
-
-        if (turning)
-        {
-            leg ^= Diagonal;
-            for (int i = 0; i < party.Count; i++) party[i] = party[i].next;
-            follow?.Turn(offset, area.maps[leg].border.Step.ToVector3());
-        }
-        else
-        {
-            group = new();
-            if (follow != null) follow.MapOffset = offset;
-        }
+        foreach (var traveler in group)
+            Find.Selector.Select(traveler.pawn, playSound: false);
+        group = new();
+        follow?.Rebase(offset);
         camera.SetRootPosAndSize(position, zoom);
         Current.SubcameraDriver.UpdatePositions(camera.MyCamera);
         LastViewFrame(null) = -1;
@@ -358,13 +367,13 @@ public sealed class Crossing : GameComponent
         public Pawn pawn;
         public IntVec3 exit, entry, goal;
         internal Traveler next;
-        internal Vector3 lastDrawPos;
+        internal IntVec3 FinalGoal => (next ?? this).goal;
 
         internal bool IsFollowingOrder
         {
             get
             {
-                if (pawn == null || !CanTravel(pawn) || pawn.jobs.jobQueue.Count != 0) return false;
+                if (pawn.jobs.jobQueue.Count != 0) return false;
                 return pawn.CurJobDef == JobDefOf.Goto
                     ? pawn.CurJob.targetA.Cell == exit
                     : pawn.Position == exit && pawn.CurJob?.playerForced != true;
